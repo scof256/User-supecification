@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { ArrowLeft, ArrowRight, ClipboardList, Flag, Users } from 'lucide-react';
 import type { ProjectStage, SpecProject } from '@/lib/types';
 
 interface IntakeViewProps {
@@ -9,304 +11,148 @@ interface IntakeViewProps {
 }
 
 const STAGES: ProjectStage[] = [
-  'Discovery',
-  'Drafting',
-  'Client Review',
-  'Approved',
-  'Handoff Complete',
+  'Discovery', 'Drafting', 'Client Review', 'Approved', 'Handoff Complete',
 ];
 
-export function IntakeView({
-  project,
-  onUpdateProject,
-  onContinueToInterview,
-}: IntakeViewProps) {
+const PANELS = [
+  {
+    title: 'Project basics',
+    description: 'Write down who the project is for and the problem they want to solve.',
+    icon: ClipboardList,
+    fields: [
+      { key: 'title', id: 'title', label: 'Project title', example: 'e.g. Studio Booking Portal' },
+      { key: 'organization', id: 'org', label: 'Client organisation', example: 'e.g. Meridian Studio' },
+      { key: 'clientContact', id: 'contact', label: 'Main client contact', example: 'e.g. Hannah Reid, Studio Manager' },
+      { key: 'problemStatement', id: 'problem', label: 'What problem are we solving?', example: 'e.g. Bookings come in by phone and email, so rooms get double-booked.', rows: 3 },
+    ],
+  },
+  {
+    title: 'Goals & scope',
+    description: 'Agree on what a successful first version needs to do.',
+    icon: Flag,
+    fields: [
+      { key: 'currentProcess', id: 'current', label: 'How does the work happen today?', example: 'Describe the current steps and tools.', rows: 3 },
+      { key: 'expectedOutcome', id: 'outcome', label: 'What should improve?', example: 'e.g. Clients can find a free room and confirm a booking online.', rows: 3 },
+      { key: 'baselineAndTarget', id: 'baseline', label: 'How will you measure success?', example: 'e.g. Reduce double-bookings from four a month to zero.', rows: 3 },
+      { key: 'userGroups', id: 'users', label: 'Who will use it, and where?', example: 'e.g. Clients on their phones and reception staff at their desks.', rows: 3 },
+      { key: 'firstReleaseScope', id: 'scope', label: 'What goes in the first release?', example: 'List the tasks people must be able to complete on launch day.', rows: 3 },
+      { key: 'exclusions', id: 'exclusions', label: 'What can wait?', example: 'List work that belongs in a later release or outside the app.', rows: 3 },
+    ],
+  },
+  {
+    title: 'People & launch',
+    description: 'Identify who can approve the work and what the team needs to prepare for launch.',
+    icon: Users,
+    fields: [
+      { key: 'processOwner', id: 'process-owner', label: 'Day-to-day process owner', example: 'Who is responsible for the current process?' },
+      { key: 'clientApprover', id: 'approver', label: 'Client approver', example: 'Who can sign off on the scope?' },
+      { key: 'engineeringReviewer', id: 'eng-reviewer', label: 'Engineering reviewer', example: 'Who will check that the team can build this?' },
+      { key: 'budgetAndTiming', id: 'budget', label: 'Budget, dates & dependencies', example: 'List the deadlines and anything the work depends on.' },
+      { key: 'sampleArtifacts', id: 'artifacts', label: 'Sample files & policies', example: 'List forms, reports, screenshots, or rules the client shared.', rows: 3 },
+      { key: 'operatingConstraints', id: 'operating', label: 'Devices, performance & recovery', example: 'Note any device limits, speed targets, offline needs, or recovery plans.', rows: 3 },
+      { key: 'launchAndTestingPlan', id: 'launch', label: 'Launch, training & user testing', example: 'Who will test the main tasks, train users, and agree the app is ready?', rows: 3 },
+    ],
+  },
+] as const;
+
+export function IntakeView({ project, onUpdateProject, onContinueToInterview }: IntakeViewProps) {
+  const [panelIndex, setPanelIndex] = useState(0);
+  const panel = PANELS[panelIndex];
+
+  const changePanel = (index: number) => {
+    setPanelIndex(index);
+    document.getElementById(`brief-step-${index}`)?.focus();
+  };
+
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-slate-200">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight text-balance">
-            Project Intake & Scope Brief
-          </h1>
-          <p className="text-sm text-slate-600 max-w-2xl">
-            Establish whose work should improve, measurable first-release outcomes, exclusions, and named approval authorities before running client interviews.
-          </p>
+    <div className="space-y-6">
+      <div className="workspace-heading section-heading-actions">
+        <div>
+          <h1>Project brief</h1>
+          <p>Agree on who the app is for, what it should do, and what comes first.</p>
         </div>
-        <button
-          type="button"
-          onClick={onContinueToInterview}
-          className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
-        >
-          Open Guided Interview
+        <button type="button" className="button-secondary" onClick={onContinueToInterview}>
+          Open interview <ArrowRight aria-hidden="true" />
         </button>
       </div>
 
-      <section className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="font-display text-base font-semibold text-slate-900">
-            01. Identity, Contacts & Stage
-          </h2>
-          <span className="font-mono tabular-nums text-xs text-slate-500">
-            Revision {project.activeRevision}
-          </span>
+      <div className="section-switcher" role="group" aria-label="Project brief sections">
+        {PANELS.map(({ title, icon: StepIcon }, index) => (
+          <button
+            key={title}
+            id={`brief-step-${index}`}
+            type="button"
+            aria-pressed={panelIndex === index}
+            aria-controls="project-brief-fields"
+            onClick={() => setPanelIndex(index)}
+          >
+            <StepIcon aria-hidden="true" /> {title}
+          </button>
+        ))}
+      </div>
+
+      <section id="project-brief-fields" className="surface brief-panel" aria-labelledby="brief-panel-heading">
+        <div className="brief-panel-heading">
+          <h2 id="brief-panel-heading">{panel.title}</h2>
+          <p>{panel.description}</p>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="intake-title" className="block text-xs font-semibold text-slate-700 mb-1">
-              Project Title
-            </label>
-            <input
-              id="intake-title"
-              type="text"
-              value={project.title}
-              onChange={(e) => onUpdateProject({ title: e.target.value })}
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-org" className="block text-xs font-semibold text-slate-700 mb-1">
-              Organisation
-            </label>
-            <input
-              id="intake-org"
-              type="text"
-              value={project.organization}
-              onChange={(e) => onUpdateProject({ organization: e.target.value })}
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-contact" className="block text-xs font-semibold text-slate-700 mb-1">
-              Primary Client Contact
-            </label>
-            <input
-              id="intake-contact"
-              type="text"
-              value={project.clientContact}
-              onChange={(e) => onUpdateProject({ clientContact: e.target.value })}
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-stage" className="block text-xs font-semibold text-slate-700 mb-1">
-              Workflow Stage
-            </label>
-            <select
-              id="intake-stage"
-              value={project.stage}
-              onChange={(e) => onUpdateProject({ stage: e.target.value as ProjectStage })}
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              {STAGES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="brief-field-grid">
+          {panel.fields.map((field) => {
+            const id = `intake-${field.id}`;
+            const value = project[field.key];
+            const className = 'form-field';
+            return (
+              <div key={id} className={field.key === 'problemStatement' || field.key === 'launchAndTestingPlan' ? 'brief-wide-field' : undefined}>
+                <label className="form-label" htmlFor={id}>{field.label}</label>
+                {'rows' in field ? (
+                  <textarea
+                    id={id}
+                    rows={field.rows}
+                    placeholder={field.example}
+                    value={value}
+                    onChange={(event) => onUpdateProject({ [field.key]: event.target.value })}
+                    className={className}
+                  />
+                ) : (
+                  <input
+                    id={id}
+                    type="text"
+                    placeholder={field.example}
+                    value={value}
+                    onChange={(event) => onUpdateProject({ [field.key]: event.target.value })}
+                    className={className}
+                  />
+                )}
+              </div>
+            );
+          })}
+          {panelIndex === 0 && (
+            <div className="brief-stage-field">
+              <label className="form-label" htmlFor="intake-stage">Project stage</label>
+              <select
+                id="intake-stage"
+                value={project.stage}
+                onChange={(event) => onUpdateProject({ stage: event.target.value as ProjectStage })}
+                className="form-field"
+              >
+                {STAGES.map((stage) => <option key={stage}>{stage}</option>)}
+              </select>
+            </div>
+          )}
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-          <div>
-            <label htmlFor="intake-process-owner" className="block text-xs font-semibold text-slate-700 mb-1">
-              Client Process Owner
-            </label>
-            <input
-              id="intake-process-owner"
-              type="text"
-              value={project.processOwner}
-              onChange={(e) => onUpdateProject({ processOwner: e.target.value })}
-              placeholder="Who owns the day-to-day workflow"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-approver" className="block text-xs font-semibold text-slate-700 mb-1">
-              Client Approver
-            </label>
-            <input
-              id="intake-approver"
-              type="text"
-              value={project.clientApprover}
-              onChange={(e) => onUpdateProject({ clientApprover: e.target.value })}
-              placeholder="Named authority to approve scope"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-eng-reviewer" className="block text-xs font-semibold text-slate-700 mb-1">
-              Engineering Reviewer
-            </label>
-            <input
-              id="intake-eng-reviewer"
-              type="text"
-              value={project.engineeringReviewer}
-              onChange={(e) => onUpdateProject({ engineeringReviewer: e.target.value })}
-              placeholder="Engineer who missed interviews"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
-        <h2 className="font-display text-base font-semibold text-slate-900">
-          02. Problem, Current Process & Measurable Targets
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="intake-problem" className="block text-xs font-semibold text-slate-700 mb-1">
-              Problem Statement
-            </label>
-            <textarea
-              id="intake-problem"
-              rows={3}
-              value={project.problemStatement}
-              onChange={(e) => onUpdateProject({ problemStatement: e.target.value })}
-              placeholder="What problem prompted this project and who feels it most?"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-current" className="block text-xs font-semibold text-slate-700 mb-1">
-              Current Process
-            </label>
-            <textarea
-              id="intake-current"
-              rows={3}
-              value={project.currentProcess}
-              onChange={(e) => onUpdateProject({ currentProcess: e.target.value })}
-              placeholder="How is the work performed today (spreadsheets, email, paper forms)?"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-outcome" className="block text-xs font-semibold text-slate-700 mb-1">
-              Expected Outcome
-            </label>
-            <textarea
-              id="intake-outcome"
-              rows={3}
-              value={project.expectedOutcome}
-              onChange={(e) => onUpdateProject({ expectedOutcome: e.target.value })}
-              placeholder="What change would make the first release worthwhile?"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-baseline" className="block text-xs font-semibold text-slate-700 mb-1">
-              Baseline & Accepted Target
-            </label>
-            <textarea
-              id="intake-baseline"
-              rows={3}
-              value={project.baselineAndTarget}
-              onChange={(e) => onUpdateProject({ baselineAndTarget: e.target.value })}
-              placeholder="Observable baseline today and numeric target for Release 1"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
-        <h2 className="font-display text-base font-semibold text-slate-900">
-          03. First-Release Scope, Exclusions & Operating Conditions
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="intake-scope" className="block text-xs font-semibold text-slate-700 mb-1">
-              First-Release Scope (In Scope)
-            </label>
-            <textarea
-              id="intake-scope"
-              rows={3}
-              value={project.firstReleaseScope}
-              onChange={(e) => onUpdateProject({ firstReleaseScope: e.target.value })}
-              placeholder="Tasks someone must complete on launch day"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-exclusions" className="block text-xs font-semibold text-slate-700 mb-1">
-              Exclusions & Deferred Items
-            </label>
-            <textarea
-              id="intake-exclusions"
-              rows={3}
-              value={project.exclusions}
-              onChange={(e) => onUpdateProject({ exclusions: e.target.value })}
-              placeholder="Tasks, teams, or channels that can wait or stay outside the app"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-users" className="block text-xs font-semibold text-slate-700 mb-1">
-              Expected User Groups & Locations
-            </label>
-            <input
-              id="intake-users"
-              type="text"
-              value={project.userGroups}
-              onChange={(e) => onUpdateProject({ userGroups: e.target.value })}
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-budget" className="block text-xs font-semibold text-slate-700 mb-1">
-              Budget, Dates & Known Dependencies
-            </label>
-            <input
-              id="intake-budget"
-              type="text"
-              value={project.budgetAndTiming}
-              onChange={(e) => onUpdateProject({ budgetAndTiming: e.target.value })}
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-artifacts" className="block text-xs font-semibold text-slate-700 mb-1">
-              Sample Forms, Reports, Screenshots & Policies
-            </label>
-            <textarea
-              id="intake-artifacts"
-              rows={2}
-              value={project.sampleArtifacts}
-              onChange={(e) => onUpdateProject({ sampleArtifacts: e.target.value })}
-              placeholder="Redacted examples provided by the client"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-          <div>
-            <label htmlFor="intake-operating" className="block text-xs font-semibold text-slate-700 mb-1">
-              Devices, Volume, Speed & Recovery Targets
-            </label>
-            <textarea
-              id="intake-operating"
-              rows={2}
-              value={project.operatingConstraints}
-              onChange={(e) => onUpdateProject({ operatingConstraints: e.target.value })}
-              placeholder="Browsers, offline constraints, peak load, p95 response targets, audit/recovery"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label htmlFor="intake-launch" className="block text-xs font-semibold text-slate-700 mb-1">
-            Launch, Training & UAT Acceptance Arrangements
-          </label>
-          <textarea
-            id="intake-launch"
-            rows={2}
-            value={project.launchAndTestingPlan}
-            onChange={(e) => onUpdateProject({ launchAndTestingPlan: e.target.value })}
-            placeholder="Who tests key workflows with realistic cases, and pre-launch checks"
-            className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-          />
+        <div className="brief-footer">
+          {panelIndex > 0 && (
+            <button type="button" className="button-secondary" onClick={() => changePanel(panelIndex - 1)}>
+              <ArrowLeft aria-hidden="true" /> {PANELS[panelIndex - 1].title}
+            </button>
+          )}
+          <button
+            type="button"
+            className="button-primary"
+            onClick={panelIndex === PANELS.length - 1 ? onContinueToInterview : () => changePanel(panelIndex + 1)}
+          >
+            {PANELS[panelIndex + 1]?.title ?? 'Continue to interview'} <ArrowRight aria-hidden="true" />
+          </button>
         </div>
       </section>
     </div>

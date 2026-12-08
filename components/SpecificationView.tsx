@@ -89,13 +89,13 @@ export function SpecificationView({ bundle, onApproveRevision }: SpecificationVi
 
   return (
     <div className="space-y-8">
-      <div className="no-print flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="workspace-heading section-heading-actions no-print">
         <div className="space-y-1">
           <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight text-balance">
-            Client Specification & Approval
+            Specification
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl">
-            Review the complete six-section specification with open items surfaced, lock an approved revision snapshot, or export Markdown for client sign-off.
+            Review the draft with your client, record their approval, or export the document.
           </p>
         </div>
 
@@ -118,7 +118,7 @@ export function SpecificationView({ bundle, onApproveRevision }: SpecificationVi
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            Download .md
+            Download Markdown
           </button>
           <button
             type="button"
@@ -126,7 +126,7 @@ export function SpecificationView({ bundle, onApproveRevision }: SpecificationVi
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 whitespace-nowrap"
           >
             <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-            Print / PDF
+            Print or save PDF
           </button>
         </div>
       </div>

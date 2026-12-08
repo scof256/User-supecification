@@ -1,5 +1,5 @@
 import { BRANCH_TOPICS, CORE_TOPICS } from './playbook-data';
-import type { ApprovedRevision, ProjectBundle } from './types';
+import type { ApprovedRevision, ProjectBundle, TopicResponse } from './types';
 
 export interface TopicCoverageResult {
   resolved: number;
@@ -18,6 +18,13 @@ export interface HandoffReadinessResult {
   blockers: string[];
 }
 
+export function isTopicResolved(response: TopicResponse | undefined): boolean {
+  if (!response) return false;
+  if (response.status === 'Confirmed') return response.answer.trim().length > 0;
+  return response.status === 'Inapplicable' &&
+    response.reasonIfInapplicable.trim().length > 0 && response.confirmedBy.trim().length > 0;
+}
+
 export function calculateTopicCoverage(bundle: ProjectBundle): TopicCoverageResult {
   const activeTopicIds = [
     ...CORE_TOPICS.map((t) => t.id),
@@ -25,21 +32,7 @@ export function calculateTopicCoverage(bundle: ProjectBundle): TopicCoverageResu
   ];
 
   const responseByTopic = new Map(bundle.topics.map((t) => [t.topicId, t]));
-  let resolved = 0;
-
-  for (const topicId of activeTopicIds) {
-    const resp = responseByTopic.get(topicId);
-    if (!resp) continue;
-    if (resp.status === 'Confirmed' && resp.answer.trim().length > 0) {
-      resolved += 1;
-    } else if (
-      resp.status === 'Inapplicable' &&
-      resp.reasonIfInapplicable.trim().length > 0 &&
-      resp.confirmedBy.trim().length > 0
-    ) {
-      resolved += 1;
-    }
-  }
+  const resolved = activeTopicIds.filter((topicId) => isTopicResolved(responseByTopic.get(topicId))).length;
 
   const total = activeTopicIds.length;
   const percent = total === 0 ? 0 : Math.round((resolved / total) * 100);

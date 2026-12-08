@@ -97,12 +97,12 @@ export function FollowUpLogView({
 
   return (
     <div className="space-y-8">
-      <div className="pb-5 border-b border-slate-200 space-y-1">
+      <div className="workspace-heading">
         <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight text-balance">
-          Follow-Up & Decision Log
+          Questions & decisions
         </h1>
         <p className="text-sm text-slate-600 max-w-2xl">
-          Keep unknowns, conflicting client accounts, and scope changes visible with explicit owners, target dates, and closing evidence.
+          Track what still needs an answer, who will follow it up, and what the client decides.
         </p>
       </div>
 

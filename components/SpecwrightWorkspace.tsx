@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { DEMO_PROJECTS } from '@/lib/playbook-data';
-import { generateSpecificationMarkdown } from '@/lib/spec-metrics';
+import { PROJECT_STEPS, sectionFromUrl } from '@/lib/workspace-navigation';
 import {
   deleteSubcollectionDoc,
   fetchUserProjects,
@@ -35,30 +35,27 @@ import { RequirementsView } from './RequirementsView';
 import { FollowUpLogView } from './FollowUpLogView';
 import { SpecificationView } from './SpecificationView';
 import { HandoffPilotView } from './HandoffPilotView';
+import { ProjectOverview } from './ProjectOverview';
+import { WorkspaceLink } from './WorkspaceLink';
 
 const STORAGE_KEY = 'specwright_projects_v1';
 const ACTIVE_PROJECT_KEY = 'specwright_active_project_v1';
-
-const MOBILE_SECTIONS: { id: WorkspaceSection; label: string }[] = [
-  { id: 'intake', label: 'Intake' },
-  { id: 'interview', label: 'Interview' },
-  { id: 'workflows', label: 'Workflows' },
-  { id: 'requirements', label: 'Requirements' },
-  { id: 'followups', label: 'Follow-ups' },
-  { id: 'specification', label: 'Spec' },
-  { id: 'handoff', label: 'Handoff' },
-];
 
 export function SpecwrightWorkspace() {
   const { user, authReady, authError, signInWithGoogle, signOutUser } = useFirebaseAuth();
 
   const [projects, setProjects] = useState<ProjectBundle[]>(DEMO_PROJECTS);
   const [activeProjectId, setActiveProjectId] = useState<string>(DEMO_PROJECTS[0].project.id);
-  const [activeSection, setActiveSection] = useState<WorkspaceSection>('intake');
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>('overview');
   const [isNewProjectOpen, setIsNewProjectOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [localSaveStatus, setLocalSaveStatus] = useState<'loading' | 'saved' | 'unavailable'>('loading');
   const [syncStatus, setSyncStatus] = useState<'local' | 'syncing' | 'synced'>('local');
 
+  const mainRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLDialogElement>(null);
+  const focusMain = useRef(false);
   const cloudInitializedUid = useRef<string | null>(null);
   const rootSaveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const subSaveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -68,6 +65,7 @@ export function SpecwrightWorkspace() {
     let cancelled = false;
     Promise.resolve().then(() => {
       if (cancelled) return;
+      setActiveSection(sectionFromUrl(window.location.search));
       try {
         const saved = window.localStorage.getItem(STORAGE_KEY);
         if (saved) {
@@ -81,11 +79,6 @@ export function SpecwrightWorkspace() {
               setActiveProjectId(parsed[0].project.id);
             }
           }
-        }
-        const params = new URLSearchParams(window.location.search);
-        const sec = params.get('section') as WorkspaceSection | null;
-        if (sec && MOBILE_SECTIONS.some((s) => s.id === sec)) {
-          setActiveSection(sec);
         }
       } catch {
         // Fall back to deterministic seed projects
@@ -103,13 +96,52 @@ export function SpecwrightWorkspace() {
   // Persist locally whenever projects change after hydration
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
-      window.localStorage.setItem(ACTIVE_PROJECT_KEY, activeProjectId);
-    } catch {
-      // Ignore quota errors on private browsing
-    }
+    queueMicrotask(() => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+        window.localStorage.setItem(ACTIVE_PROJECT_KEY, activeProjectId);
+        setLocalSaveStatus('saved');
+      } catch {
+        setLocalSaveStatus('unavailable');
+      }
+    });
   }, [projects, activeProjectId, hydrated]);
+
+  useEffect(() => {
+    const restoreSection = () => {
+      menuRef.current?.close();
+      focusMain.current = true;
+      setActiveSection(sectionFromUrl(window.location.search));
+    };
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const closeDesktopMenu = () => {
+      if (desktop.matches) menuRef.current?.close();
+    };
+    window.addEventListener('popstate', restoreSection);
+    desktop.addEventListener('change', closeDesktopMenu);
+    return () => {
+      window.removeEventListener('popstate', restoreSection);
+      desktop.removeEventListener('change', closeDesktopMenu);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!focusMain.current) return;
+    focusMain.current = false;
+    mainRef.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [activeSection, activeProjectId]);
+
+  const navigateToSection = (section: WorkspaceSection) => {
+    if (section === activeSection) return;
+    const url = new URL(window.location.href);
+    if (section === 'overview') url.searchParams.delete('section');
+    else url.searchParams.set('section', section);
+    url.hash = '';
+    window.history.pushState(null, '', url);
+    focusMain.current = true;
+    setActiveSection(section);
+  };
 
   // Sync with Firestore once when user signs in
   useEffect(() => {
@@ -614,7 +646,8 @@ export function SpecwrightWorkspace() {
   const handleCreateProject = (newBundle: ProjectBundle) => {
     setProjects((prev) => [newBundle, ...prev]);
     setActiveProjectId(newBundle.project.id);
-    setActiveSection('intake');
+    focusMain.current = true;
+    navigateToSection('intake');
     if (user) {
       setSyncStatus('syncing');
       void saveProjectBundleToFirestore(user.uid, newBundle)
@@ -623,154 +656,182 @@ export function SpecwrightWorkspace() {
     }
   };
 
-  const handleDeleteProject = (projectId: string) => {
-    setProjects((prev) => {
-      const remaining = prev.filter((p) => p.project.id !== projectId);
-      if (remaining.length > 0 && activeProjectId === projectId) {
-        setActiveProjectId(remaining[0].project.id);
-      }
-      return remaining;
-    });
+  const selectProject = (projectId: string) => {
+    focusMain.current = true;
+    setActiveProjectId(projectId);
+    navigateToSection('overview');
   };
 
-  const handleTopExportSpec = () => {
-    setActiveSection('specification');
-    const md = generateSpecificationMarkdown(activeBundle);
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activeBundle.project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${activeBundle.project.activeRevision}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleDeleteProject = (projectId: string) => {
+    if (projects.length <= 1) return;
+    const removed = projects.find(({ project }) => project.id === projectId);
+    if (!removed || !window.confirm(`Remove “${removed.project.title || 'Untitled project'}” from this browser?`)) return;
+    const remaining = projects.filter(({ project }) => project.id !== projectId);
+    setProjects(remaining);
+    if (activeProjectId === projectId) selectProject(remaining[0].project.id);
   };
+
+  const openMenu = () => {
+    if (!menuRef.current?.open) menuRef.current?.showModal();
+    setMenuOpen(true);
+  };
+
+  const closeMenu = () => menuRef.current?.close();
+  const isExample = DEMO_PROJECTS.some(({ project }) => project.id === activeBundle.project.id);
+  const sidebarProps = {
+    projects,
+    activeBundle,
+    activeSection,
+    onSelectProject: selectProject,
+    onSelectSection: navigateToSection,
+    isExample,
+    user,
+    authReady,
+    authError,
+    onSignIn: signInWithGoogle,
+    onSignOut: signOutUser,
+  };
+
+  const stepIndex = PROJECT_STEPS.findIndex(({ id }) => id === activeSection);
+  const previousStep = PROJECT_STEPS[stepIndex - 1];
+  const nextStep = PROJECT_STEPS[stepIndex + 1];
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="workspace-shell">
+      <a className="skip-to-content" href="#workspace">Skip to workspace</a>
+      <WorkspaceSidebar {...sidebarProps} />
+
+      <div className="workspace-body">
         <TopNavBar
           activeSection={activeSection}
-          onSelectSection={setActiveSection}
-          onExportSpec={handleTopExportSpec}
+          onSelectSection={navigateToSection}
+          onOpenMenu={openMenu}
+          menuOpen={menuOpen}
+          onOpenNewProject={() => setIsNewProjectOpen(true)}
+          syncStatus={effectiveSyncStatus}
+          localSaveStatus={localSaveStatus}
         />
 
-        {/* Mobile compact section bar */}
-        <div className="lg:hidden bg-white border-b border-slate-200 px-4 py-2 overflow-x-auto flex items-center gap-1.5">
-          {MOBILE_SECTIONS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveSection(item.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
-                activeSection === item.id
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex-1 flex flex-col lg:flex-row">
-          <WorkspaceSidebar
-            projects={projects}
-            activeProjectId={activeBundle.project.id}
-            activeSection={activeSection}
-            onSelectProject={setActiveProjectId}
-            onSelectSection={setActiveSection}
-            onOpenNewProject={() => setIsNewProjectOpen(true)}
-            onDeleteProject={handleDeleteProject}
-            user={user}
-            authReady={authReady}
-            authError={authError}
-            syncStatus={effectiveSyncStatus}
-            onSignIn={signInWithGoogle}
-            onSignOut={signOutUser}
-          />
-
-          <main id="workspace" className="flex-1 min-w-0 p-6 lg:p-10">
-            <div className="max-w-5xl mx-auto">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`${activeBundle.project.id}:${activeSection}`}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                >
-                  {activeSection === 'intake' && (
-                    <IntakeView
-                      project={activeBundle.project}
-                      onUpdateProject={(patch) => handleUpdateProject(patch, 'intake')}
-                      onContinueToInterview={() => setActiveSection('interview')}
-                    />
-                  )}
-                  {activeSection === 'interview' && (
-                    <InterviewView
-                      bundle={activeBundle}
-                      onToggleBranch={handleToggleBranch}
-                      onUpsertTopic={handleUpsertTopic}
-                      onAddInterview={handleAddInterview}
-                      onUpdateInterview={handleUpdateInterview}
-                      onDeleteInterview={handleDeleteInterview}
-                    />
-                  )}
-                  {activeSection === 'workflows' && (
-                    <WorkflowsView
-                      bundle={activeBundle}
-                      onAddWorkflow={handleAddWorkflow}
-                      onUpdateWorkflow={handleUpdateWorkflow}
-                      onDeleteWorkflow={handleDeleteWorkflow}
-                      onAddAccessRule={handleAddAccessRule}
-                      onUpdateAccessRule={handleUpdateAccessRule}
-                      onDeleteAccessRule={handleDeleteAccessRule}
-                    />
-                  )}
-                  {activeSection === 'requirements' && (
-                    <RequirementsView
-                      bundle={activeBundle}
-                      onAddRequirement={handleAddRequirement}
-                      onUpdateRequirement={handleUpdateRequirement}
-                      onDeleteRequirement={handleDeleteRequirement}
-                    />
-                  )}
-                  {activeSection === 'followups' && (
-                    <FollowUpLogView
-                      bundle={activeBundle}
-                      onAddFollowUp={handleAddFollowUp}
-                      onUpdateFollowUp={handleUpdateFollowUp}
-                      onDeleteFollowUp={handleDeleteFollowUp}
-                      onAddChangeRequest={handleAddChangeRequest}
-                      onUpdateChangeRequest={handleUpdateChangeRequest}
-                      onDeleteChangeRequest={handleDeleteChangeRequest}
-                    />
-                  )}
-                  {activeSection === 'specification' && (
-                    <SpecificationView
-                      bundle={activeBundle}
-                      onApproveRevision={handleApproveRevision}
-                    />
-                  )}
-                  {activeSection === 'handoff' && (
-                    <HandoffPilotView
-                      bundle={activeBundle}
-                      allProjects={projects}
-                      onUpdateProject={handleUpdateProject}
-                    />
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </main>
-        </div>
-
-        <NewProjectModal
-          isOpen={isNewProjectOpen}
-          onClose={() => setIsNewProjectOpen(false)}
-          onCreate={handleCreateProject}
-        />
+        <main ref={mainRef} id="workspace" tabIndex={-1} className="workspace-main">
+          <div
+            key={`${activeBundle.project.id}:${activeSection}`}
+            className={activeSection === 'overview' ? 'workspace-content' : 'workspace-content workspace-detail'}
+          >
+            {activeSection === 'overview' && (
+              <ProjectOverview
+                bundle={activeBundle}
+                isExample={isExample}
+                onNavigate={navigateToSection}
+                onRemoveProject={projects.length > 1 ? () => handleDeleteProject(activeBundle.project.id) : undefined}
+              />
+            )}
+            {activeSection === 'intake' && (
+              <IntakeView
+                project={activeBundle.project}
+                onUpdateProject={(patch) => handleUpdateProject(patch, 'intake')}
+                onContinueToInterview={() => navigateToSection('interview')}
+              />
+            )}
+            {activeSection === 'interview' && (
+              <InterviewView
+                bundle={activeBundle}
+                onToggleBranch={handleToggleBranch}
+                onUpsertTopic={handleUpsertTopic}
+                onAddInterview={handleAddInterview}
+                onUpdateInterview={handleUpdateInterview}
+                onDeleteInterview={handleDeleteInterview}
+              />
+            )}
+            {activeSection === 'workflows' && (
+              <WorkflowsView
+                bundle={activeBundle}
+                onAddWorkflow={handleAddWorkflow}
+                onUpdateWorkflow={handleUpdateWorkflow}
+                onDeleteWorkflow={handleDeleteWorkflow}
+                onAddAccessRule={handleAddAccessRule}
+                onUpdateAccessRule={handleUpdateAccessRule}
+                onDeleteAccessRule={handleDeleteAccessRule}
+              />
+            )}
+            {activeSection === 'requirements' && (
+              <RequirementsView
+                bundle={activeBundle}
+                onAddRequirement={handleAddRequirement}
+                onUpdateRequirement={handleUpdateRequirement}
+                onDeleteRequirement={handleDeleteRequirement}
+              />
+            )}
+            {activeSection === 'followups' && (
+              <FollowUpLogView
+                bundle={activeBundle}
+                onAddFollowUp={handleAddFollowUp}
+                onUpdateFollowUp={handleUpdateFollowUp}
+                onDeleteFollowUp={handleDeleteFollowUp}
+                onAddChangeRequest={handleAddChangeRequest}
+                onUpdateChangeRequest={handleUpdateChangeRequest}
+                onDeleteChangeRequest={handleDeleteChangeRequest}
+              />
+            )}
+            {activeSection === 'specification' && (
+              <SpecificationView
+                bundle={activeBundle}
+                onApproveRevision={handleApproveRevision}
+              />
+            )}
+            {activeSection === 'handoff' && (
+              <HandoffPilotView
+                bundle={activeBundle}
+                allProjects={projects}
+                onUpdateProject={handleUpdateProject}
+              />
+            )}
+            {stepIndex > 0 && (
+              <nav className="step-footer no-print" aria-label="Adjacent project steps">
+                {previousStep && (
+                  <WorkspaceLink section={previousStep.id} onNavigate={navigateToSection} className="button-secondary">
+                    <ArrowLeft aria-hidden="true" /> {previousStep.label}
+                  </WorkspaceLink>
+                )}
+                {nextStep && (
+                  <WorkspaceLink section={nextStep.id} onNavigate={navigateToSection} className="button-primary">
+                    {nextStep.label} <ArrowRight aria-hidden="true" />
+                  </WorkspaceLink>
+                )}
+              </nav>
+            )}
+          </div>
+        </main>
       </div>
-    </MotionConfig>
+
+      <dialog
+        id="workspace-menu"
+        ref={menuRef}
+        className="workspace-menu"
+        aria-label="Workspace menu"
+        onClose={() => setMenuOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeMenu();
+        }}
+      >
+        <WorkspaceSidebar
+          {...sidebarProps}
+          onCloseMenu={closeMenu}
+          onSelectSection={(section) => {
+            closeMenu();
+            navigateToSection(section);
+          }}
+          onSelectProject={(projectId) => {
+            closeMenu();
+            selectProject(projectId);
+          }}
+        />
+      </dialog>
+
+      <NewProjectModal
+        isOpen={isNewProjectOpen}
+        onClose={() => setIsNewProjectOpen(false)}
+        onCreate={handleCreateProject}
+      />
+    </div>
   );
 }

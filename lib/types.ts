@@ -14,6 +14,7 @@ export type HandoffStatus = 'Pending' | 'Ready for design' | 'Follow-up required
 export type ChangeDecision = 'Pending' | 'Approved' | 'Deferred' | 'Rejected';
 
 export type WorkspaceSection =
+  | 'overview'
   | 'intake'
   | 'interview'
   | 'workflows'

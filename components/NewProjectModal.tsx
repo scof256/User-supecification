@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, FolderPlus, X } from 'lucide-react';
 import type { ProjectBundle } from '@/lib/types';
 
 interface NewProjectModalProps {
@@ -11,18 +11,30 @@ interface NewProjectModalProps {
 }
 
 export function NewProjectModal({ isOpen, onClose, onCreate }: NewProjectModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
   const [organization, setOrganization] = useState('');
   const [clientContact, setClientContact] = useState('');
   const [problemStatement, setProblemStatement] = useState('');
   const [error, setError] = useState('');
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) {
+      dialog.showModal();
+      titleRef.current?.focus();
+    } else if (!isOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!title.trim()) {
-      setError('Project title is required.');
+      setError('Enter a project name to continue.');
+      titleRef.current?.focus();
       return;
     }
 
@@ -72,116 +84,86 @@ export function NewProjectModal({ isOpen, onClose, onCreate }: NewProjectModalPr
       changes: [],
     };
 
+    dialogRef.current?.close();
     onCreate(newBundle);
     setTitle('');
     setOrganization('');
     setClientContact('');
     setProblemStatement('');
     setError('');
-    onClose();
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
       aria-labelledby="new-project-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      className="new-project-dialog"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) dialogRef.current?.close();
+      }}
     >
-      <div className="bg-white border border-slate-200 rounded-lg max-w-lg w-full p-6 space-y-5 shadow-lg">
-        <div className="flex items-center justify-between gap-4">
-          <h2 id="new-project-modal-title" className="font-display text-lg font-semibold text-slate-900">
-            Create New Specification Project
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close new project modal"
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-md"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
+      <div className="new-project-inner">
+        <div className="new-project-top">
+          <span className="overview-icon icon-violet"><FolderPlus aria-hidden="true" /></span>
+          <button type="button" onClick={() => dialogRef.current?.close()} className="button-icon" aria-label="Close new project">
+            <X aria-hidden="true" />
           </button>
         </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="new-project-heading">
+          <h2 id="new-project-modal-title">Create a project</h2>
+          <p>Give your project a name. You can fill out the rest in the project brief.</p>
+        </div>
+        <form onSubmit={handleSubmit} className="new-project-form">
           <div>
-            <label htmlFor="new-proj-title" className="block text-xs font-semibold text-slate-700 mb-1">
-              Project Title *
-            </label>
+            <label className="form-label" htmlFor="new-proj-title">Project name</label>
             <input
               id="new-proj-title"
+              ref={titleRef}
               type="text"
               value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                if (error) setError('');
+              required
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'project-name-error' : undefined}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                setError('');
               }}
-              placeholder="e.g. Clinic Appointment Intake Portal"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              placeholder="e.g. Studio Booking Portal"
+              className="form-field"
             />
-            {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+            {error && <p id="project-name-error" role="alert" className="mt-1.5 text-sm text-red-700">{error}</p>}
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="new-proj-org" className="block text-xs font-semibold text-slate-700 mb-1">
-                Client Organisation
-              </label>
-              <input
-                id="new-proj-org"
-                type="text"
-                value={organization}
-                onChange={(e) => setOrganization(e.target.value)}
-                placeholder="e.g. Westside Health"
-                className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-            <div>
-              <label htmlFor="new-proj-contact" className="block text-xs font-semibold text-slate-700 mb-1">
-                Primary Client Contact
-              </label>
-              <input
-                id="new-proj-contact"
-                type="text"
-                value={clientContact}
-                onChange={(e) => setClientContact(e.target.value)}
-                placeholder="e.g. Dr. Maya Lin"
-                className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-          </div>
-
           <div>
-            <label htmlFor="new-proj-problem" className="block text-xs font-semibold text-slate-700 mb-1">
-              Initial Problem Summary
-            </label>
-            <textarea
-              id="new-proj-problem"
-              rows={3}
-              value={problemStatement}
-              onChange={(e) => setProblemStatement(e.target.value)}
-              placeholder="What work needs to improve, and who feels the pain most today?"
-              className="w-full text-sm border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            <label className="form-label" htmlFor="new-proj-org">Client organisation <small>Optional</small></label>
+            <input
+              id="new-proj-org"
+              type="text"
+              value={organization}
+              onChange={(event) => setOrganization(event.target.value)}
+              placeholder="e.g. Meridian Studio"
+              className="form-field"
             />
           </div>
-
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700"
-            >
-              Create Project
-            </button>
+          <details className="new-project-optional">
+            <summary>Add contact or problem details <ChevronDown aria-hidden="true" /></summary>
+            <div className="space-y-3 pt-3">
+              <div>
+                <label className="form-label" htmlFor="new-proj-contact">Main client contact</label>
+                <input id="new-proj-contact" value={clientContact} onChange={(event) => setClientContact(event.target.value)} className="form-field" />
+              </div>
+              <div>
+                <label className="form-label" htmlFor="new-proj-problem">What problem are we solving?</label>
+                <textarea id="new-proj-problem" rows={3} value={problemStatement} onChange={(event) => setProblemStatement(event.target.value)} className="form-field" />
+              </div>
+            </div>
+          </details>
+          <div className="new-project-actions">
+            <button type="button" className="button-secondary" onClick={() => dialogRef.current?.close()}>Cancel</button>
+            <button type="submit" className="button-primary">Create project <ArrowRight aria-hidden="true" /></button>
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

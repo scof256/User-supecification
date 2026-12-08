@@ -1,22 +1,11 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
-
 export async function POST(req: NextRequest) {
-  if (!process.env.GEMINI_API_KEY) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
     return NextResponse.json(
-      {
-        error:
-          'GEMINI_API_KEY is not configured in Secrets. Add a key in Settings > Secrets to use AI-assisted requirement drafting.',
-      },
+      { error: 'Drafting from notes is unavailable. You can still write the requirement using the form.' },
       { status: 503 },
     );
   }
@@ -44,6 +33,10 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join('\n\n');
 
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
     const response = await ai.models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: prompt,

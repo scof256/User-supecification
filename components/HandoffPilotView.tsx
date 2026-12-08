@@ -32,12 +32,12 @@ export function HandoffPilotView({
 
   return (
     <div className="space-y-8">
-      <div className="pb-5 border-b border-slate-200 space-y-1">
+      <div className="workspace-heading">
         <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight text-balance">
-          Engineering Handoff & Pilot Scorecard
+          Handoff
         </h1>
         <p className="text-sm text-slate-600 max-w-2xl">
-          Verify that an independent engineer who missed the client interviews can start system design and record pilot discovery metrics.
+          Check that the delivery team has enough information to start designing the system.
         </p>
       </div>
 

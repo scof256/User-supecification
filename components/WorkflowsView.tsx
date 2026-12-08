@@ -85,12 +85,12 @@ export function WorkflowsView({
 
   return (
     <div className="space-y-8">
-      <div className="pb-5 border-b border-slate-200 space-y-1">
+      <div className="workspace-heading">
         <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight text-balance">
-          Workflows & Role Access Matrix
+          Workflows & access
         </h1>
         <p className="text-sm text-slate-600 max-w-2xl">
-          Document every essential first-release workflow with explicit failure and recovery paths, plus role-level permissions.
+          Map how people complete each task, what to do if it fails, and who can access what.
         </p>
       </div>
 
